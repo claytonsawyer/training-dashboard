@@ -2,7 +2,7 @@
 
 One page that tells you what to train today, based on your sports, races and recovery. Free, about 10 minutes, no coding.
 
-![Sample dashboard](docs/preview.png)
+![Sample dashboard](preview.png)
 
 ## Set it up
 
