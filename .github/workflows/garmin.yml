@@ -1,0 +1,67 @@
+name: Garmin pull
+
+# Optional. Pulls Garmin data, encrypts it, and publishes it on the
+# garmin-data branch. The dashboard decrypts it on your device.
+
+on:
+  schedule:
+    - cron: "17 */4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: garmin-pull
+  cancel-in-progress: false
+
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Not using Garmin? Scheduled runs stop here quietly.
+      - name: Check for the Garmin key
+        id: key
+        env:
+          KEY: ${{ secrets.GARMIN_PERSONAL_API_KEY }}
+        run: |
+          if [ -z "$KEY" ] && [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "No Garmin key set. Skipping."; echo "go=no" >> "$GITHUB_OUTPUT"
+          else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/checkout@v5
+        if: steps.key.outputs.go == 'yes'
+
+      - uses: actions/setup-python@v6
+        if: steps.key.outputs.go == 'yes'
+        with:
+          python-version: "3.12"
+
+      - name: Install encryption library
+        if: steps.key.outputs.go == 'yes'
+        run: pip install --quiet cryptography
+
+      - name: Pull and encrypt
+        if: steps.key.outputs.go == 'yes'
+        env:
+          GARMIN_PERSONAL_API_KEY: ${{ secrets.GARMIN_PERSONAL_API_KEY }}
+          DASH_PASSPHRASE: ${{ secrets.DASH_PASSPHRASE }}
+          OUT_FILE: ${{ runner.temp }}/out/garmin.enc.json
+        run: |
+          mkdir -p "${{ runner.temp }}/out"
+          python garmin_pull.py
+
+      - name: Publish to garmin-data branch
+        if: steps.key.outputs.go == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "${{ runner.temp }}/out"
+          git init -q -b garmin-data
+          git config user.name "garmin-bot"
+          git config user.email "garmin-bot@users.noreply.github.com"
+          git add garmin.enc.json
+          git commit -q -m "Garmin data $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" garmin-data
+          echo "Published."
