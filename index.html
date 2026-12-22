@@ -5,9 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Coach">
+<meta name="apple-mobile-web-app-title" content="Training">
 <meta name="theme-color" content="#0B0F14">
 <title>Training dashboard</title>
+<meta name="description" content="A free training plan built around your life. Answer a few questions and start today.">
+<meta property="og:title" content="A training plan that fits your life">
+<meta property="og:description" content="Answer a few quick questions and get a free plan for your sports, races and schedule.">
+<meta property="og:image" content="https://claytonsawyer.github.io/training-dashboard/share.png">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%230B0F14'/%3E%3Ctext x='90' y='118' font-size='90' text-anchor='middle' fill='%23E5E7EB' font-family='Inter,-apple-system' font-weight='700'%3EC%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -482,6 +487,12 @@ input, textarea { font-size: 16px !important; }
 .race-row > div { flex: 1; } .race-row b { font-size: 15px; } .race-row > span { font-size: 13px; color: #D4D4D8; white-space: nowrap; }
 .race-b { border-color: rgba(250,204,21,.45) !important; }
 .demo-b { text-align: center; font-size: 13px; padding: 10px 16px; background: #1E2A4A; color: #DBE4FF; } .demo-b a { color: #fff; font-weight: 600; }
+.wz a:not(.wz-btn):not(.b-save), .m-settings a { color: var(--accent); }
+.g-unlock input { min-width: 0; flex: 1; } .g-unlock button { flex: none; }
+.qz-mix { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #27272A; font-size: 16px; } .qz-mix:last-child { border: 0; padding-bottom: 0; } .qz-mix:first-child { padding-top: 0; } .qz-mix i { width: 10px; height: 10px; border-radius: 50%; } .qz-mix span { flex: 1; } .qz-mix b { color: #D4D4D8; font-weight: 500; }
+.qz-top { display: grid; gap: 10px; margin: 6px 0 24px; font-size: 13px; color: #A1A1AA; }
+.wz-big { grid-template-columns: 1fr; margin-top: 18px; gap: 10px; } .wz-big button { padding: 16px 18px; border-radius: 16px; background: #141416; } .wz-big b { font-size: 17px; }
+.wz .wz-check { align-items: flex-start; padding: 10px 0; line-height: 1.45; cursor: pointer; } .wz-check input { flex: none; margin-top: 1px; }
 </style>
 </head>
 <body class="phone-view">
@@ -538,7 +549,7 @@ const PRESETS = [
 const CUSTOM_COLORS = ['#22D3EE', '#F59E0B', '#E879F9', '#4ADE80'];
 
 const CFG_DEFAULT = {
-  v: 1, updated: 0, done: false, name: '', units: 'mi', source: 'intervals',
+  v: 1, updated: 0, done: false, goal: 'fit', level: 'regular', days: 0, mins: 40, caution: false, watch: '', name: '', units: 'mi', source: 'intervals',
   hr: { lthr: 0, max: 0, age: 0, cap: 0 },
   equip: 'gym', limits: [], notes: '', sweat: false,
   mix: { lower: 1, upper: 1, run: 1, mtb: 0 },
@@ -594,10 +605,12 @@ function saveCfg(patch, { reload = false } = {}) {
 // in the athlete's own Intervals.icu account.
 const CFG_DATE = '2020-01-01', CFG_TAG = 'Dashboard setup: ';
 let cfgSync = '', cfgOther = [];   // cfgOther: anything else the athlete wrote on that date, kept as is
-const ivAuth = () => ({ Authorization: 'Basic ' + btoa('API_KEY:' + state.apiKey) });
+const hasCreds = () => !!(state.athleteId && (state.apiKey || state.token));
+const linked = () => DEMO || hasCreds();
+const ivAuth = () => ({ Authorization: state.token ? 'Bearer ' + state.token : 'Basic ' + btoa('API_KEY:' + state.apiKey) });
 let cfgRead = false;
 async function pushCfg() {
-  if (DEMO || !cfgRead || !state.athleteId || !state.apiKey) return false;   // read before the first write
+  if (DEMO || !cfgRead || !hasCreds()) return false;   // read before the first write
   try {
     const r = await fetch(`https://intervals.icu/api/v1/athlete/${state.athleteId}/wellness/${CFG_DATE}`, {
       method: 'PUT', headers: { ...ivAuth(), 'Content-Type': 'application/json' },
@@ -624,7 +637,8 @@ async function pullCfg() {   // newest copy wins
 function coachingBrief() {
   const p = getPlan(), races = upcomingRaces();
   const L = [];
-  L.push(`ATHLETE: ${CFG.name || 'Athlete'}.`);
+  L.push(`ATHLETE: ${CFG.name || 'Athlete'}${CFG.hr.age ? `, ${CFG.hr.age}` : ''}. GOAL: ${GOALS[CFG.goal]?.[0] || 'Get fitter'}. EXPERIENCE: ${LEVELS_Q[CFG.level]?.[0] || 'Consistent'}.`);
+  if (CFG.caution) L.push('SAFETY: has a health reason to limit exercise. Easy cardio and light lifting only, and defer to their doctor.');
   L.push(`WEEKLY MIX: ${SPORT_ORDER.filter(k => p.mix[k]).map(k => `${PLAN_SPORTS[k].label} ${p.mix[k]}`).join(', ') || 'not set'}. Sessions are chosen by time available, not by weekday.`);
   L.push(races.length ? `RACES: ${races.map(r => `${r.name} on ${r.date} (${r.main ? 'main goal' : 'practice race'}; ${Object.entries(r.legs).map(([k, m]) => `${PLAN_SPORTS[k]?.label || k} ~${m} min`).join(', ')})`).join('; ')}.` : 'RACES: none planned. Focus is steady, consistent training.');
   L.push(`HEART RATE: threshold ${HR.lthr}${HR.guessed ? ' (estimated)' : ''}${HR.max ? `, max ${HR.max}` : ''}. Easy sessions stay under ${Z2_CAP}.`);
@@ -652,6 +666,7 @@ const todayKey = new Date().toDateString();
 const state = {
   athleteId: store.getItem('iv_athlete_id') || '',
   apiKey: store.getItem('iv_api_key') || '',
+  token: store.getItem('iv_token') || '',
   wellness: [],
   activities: [],
   loaded: false,
@@ -681,12 +696,13 @@ const $ = sel => document.querySelector(sel);
 //  FETCH DATA
 // ════════════════════════════════════════════════════════════════════
 async function fetchData(connecting = false) {
-  if (!state.athleteId || !state.apiKey) { render(); return; }
+  if (!hasCreds()) { state.loaded = true; useIntervals(); render(); return; }   // no account: the plan runs on this device
   const url = p => `https://intervals.icu/api/v1/athlete/${state.athleteId}/${p}?oldest=${daysAgoIso(180)}&newest=${daysAgoIso(0)}`;
   try {
     const wRes = await fetch(url('wellness'), { headers: ivAuth() });
     if ([401, 403, 404].includes(wRes.status)) {
-      state.credErr = 'Intervals.icu didn’t accept that ID and key. Copy both again from its settings page, including the i at the start of the ID.';
+      state.credErr = state.token ? 'Your Intervals.icu connection ended. Connect again to keep syncing.' : 'Intervals.icu didn’t accept that ID and key. Copy both again from its settings page, including the i at the start of the ID.';
+      if (state.token) { state.token = ''; store.removeItem('iv_token'); state.connect = true; }
       state.loaded = true; render(); return;
     }
     if (!wRes.ok) throw new Error(`error ${wRes.status}`);
@@ -714,13 +730,6 @@ async function fetchData(connecting = false) {
 //  ACTIONS
 // ════════════════════════════════════════════════════════════════════
 
-function clearCredentials() {
-  if (!confirm('Clear saved credentials?')) return;
-  store.removeItem('iv_athlete_id');
-  store.removeItem('iv_api_key');
-  state.athleteId = ''; state.apiKey = ''; state.loaded = false;
-  render();
-}
 
 function setFeel(feelId) {
   state.feel = feelId;
@@ -974,7 +983,7 @@ let todayIso = isoLocal(new Date());
 //  one tab away. Every chart carries a one-line takeaway.
 // ════════════════════════════════════════════════════════════════════
 state.tab = store.getItem('tab') || 'today';
-state.mins = +(store.getItem('mins') || 40);
+state.mins = +(store.getItem('mins') || CFG.mins || 40);
 state.pickOverride = null;
 state.trainWeeks = +(store.getItem('trainWeeks') || 8);
 
@@ -1143,9 +1152,9 @@ function mHeader() {
   <div class="t-top">
     <div class="t-date">${now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}</div>
     <div class="m-head-r">
-      ${garminReady() ? `<button class="m-icon ${garminRefreshing ? 'spin' : ''}" onclick="refreshGarmin()" aria-label="Refresh Garmin" title="Refresh Garmin (updated ${upd})">${IC.refresh}</button>` : ''}
+      ${garminReady() && linked() ? `<button class="m-icon ${garminRefreshing ? 'spin' : ''}" onclick="refreshGarmin()" aria-label="Refresh" title="Refresh (updated ${upd})">${IC.refresh}</button>` : ''}
       <button class="m-icon" onclick="openWiz(1)" aria-label="Sports, races and settings" title="Sports, races and settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
-      <button class="m-icon" onclick="setView('desktop')" aria-label="Desktop view" title="Desktop view">${IC.desk}</button>
+      ${linked() ? `<button class="m-icon" onclick="setView('desktop')" aria-label="Desktop view" title="Desktop view">${IC.desk}</button>` : ''}
     </div>
   </div>
   ${tabHeadline(state.tab)}
@@ -1169,6 +1178,7 @@ function mTabBar() {
 
 // ── RECOVER ─────────────────────────────────────────────────────────
 function mRecover() {
+  if (!linked()) return `<div class="card m-card"><div class="card-title">Recovery</div><div class="g-s" style="margin:8px 0 12px">With a watch connected, this shows your sleep, HRV and resting heart rate. Without one, tap how you feel on Today.</div>${protoBlock('rec-mob', 'Ten-minute mobility', MOBILITY, '')}</div>${connectCard()}${settingsCard()}`;
   if (!garminReady()) return renderGarminCard();
   const g = state.garmin, days = g.days;
   const byD = Object.fromEntries(days.map(d => [d.d, d]));
@@ -1335,7 +1345,7 @@ function analyseRunStreams(streams) {
 }
 
 async function loadRunMechanics() {
-  if (runMechLoading || DEMO || !state.athleteId || !state.apiKey) return;
+  if (runMechLoading || DEMO || !hasCreds()) return;
   const runs = (state.activities || [])
     .filter(a => /run/i.test(a.type || '') && (a.moving_time || 0) >= 15 * 60)
     .sort((a, b) => (b.start_date_local || '').localeCompare(a.start_date_local || ''))
@@ -1344,13 +1354,12 @@ async function loadRunMechanics() {
   todo.forEach(a => runMechTried.add(a.id));
   if (!todo.length) return;
   runMechLoading = true;
-  const auth = 'Basic ' + btoa('API_KEY:' + state.apiKey);
   let done = 0;
   for (const a of todo) {
     state.runMechStatus = `Analysing runs… ${done + 1}/${todo.length}`;
     const el = document.getElementById('rm-status'); if (el) el.textContent = state.runMechStatus;
     try {
-      const r = await fetch(`https://intervals.icu/api/v1/activity/${a.id}/streams.json?types=time,heartrate,cadence,distance,altitude,fixed_altitude,grade_smooth,velocity_smooth`, { headers: { Authorization: auth } });
+      const r = await fetch(`https://intervals.icu/api/v1/activity/${a.id}/streams.json?types=time,heartrate,cadence,distance,altitude,fixed_altitude,grade_smooth,velocity_smooth`, { headers: ivAuth() });
       if (r.ok) {
         const res = analyseRunStreams(await r.json());
         state.runMech[a.id] = res ? { ...res, date: (a.start_date_local || '').slice(0, 10), name: a.name || 'Run' } : { skip: true };
@@ -1386,7 +1395,7 @@ const todayShort = () => new Date().toLocaleDateString('en-US', { weekday: 'shor
 // ── hero: Training for ──────────────────────────────────────────────
 // ── card anatomy helpers: status pill (top right) and source line (footer) ──
 const pill = (text, tone = '') => `<span class="pill ${tone}">${text}</span>`;
-const srcLine = (raw, tone = 'good') => { const text = CFG.source === 'garmin' ? raw : [...new Set(String(raw).replace('Garmin + Intervals.icu', 'Intervals.icu').split(' + ').map(t => t.replace(/Garmin/g, 'Intervals.icu')))].join(' + '); return `<div class="src"><i class="${tone}"></i>${text}</div>`; };
+const srcLine = (raw, tone = 'good') => { if (!linked()) return ''; const text = CFG.source === 'garmin' ? raw : [...new Set(String(raw).replace('Garmin + Intervals.icu', 'Intervals.icu').split(' + ').map(t => t.replace(/Garmin/g, 'Intervals.icu')))].join(' + '); return `<div class="src"><i class="${tone}"></i>${text}</div>`; };
 function spark(vals) {
   const pts = vals.map((v, i) => [i, v]).filter(p => p[1] != null);
   if (pts.length < 2) return '<svg class="spark" viewBox="0 0 120 26" aria-hidden="true"></svg>';
@@ -1418,6 +1427,7 @@ function headFor(tab) {
     return { h: [st.race ? `${st.short}${st.out ? ` to ${st.race.name}` : ''}.`.replace(' to go to ', ' to ') : `${st.short} ${pct >= 1 ? 'is done.' : pct >= 0.5 ? 'is half done.' : pct > 0 ? 'is underway.' : 'starts now.'}`, nxt ? `${sessLabel(nxt)} is next.` : 'The rest is bonus.'],
       facts: [st.focus.toLowerCase(), `${st.done} of ${st.planned} sessions`, st.sessions.some(x => LIFTING.includes(x.sport)) ? `lifts ${st.scheme.sets}×${st.scheme.reps}` : null].filter(Boolean) };
   }
+  if (tab === 'recover' && !linked()) return { h: ['Recover and', 'settings.'], facts: [] };
   if (tab === 'recover') {
     const lead = !a || !b?.hrvLow ? 'Recovery read.' : a < b.hrvLow * 0.9 ? 'Recovery is behind.' : a < b.hrvLow ? 'Recovery is a little behind.' : 'Recovery is on track.';
     const rhr = lastWith(state.garmin.days, 'rhr')?.rhr;
@@ -1429,14 +1439,15 @@ function headFor(tab) {
     const minsIn = (x, y) => state.garmin.acts.filter(q => actDate(q) >= x && actDate(q) <= y).reduce((s, q) => s + (q.dur || 0) / 60, 0);
     const thisW = minsIn(mon, todayIso), lastSame = minsIn(lastMon, addDays(lastMon, dayN)), d = Math.round(thisW - lastSame);
     const cov = weekCoverage(st);
+    if (!linked()) return { h: [`${st.done} session${st.done === 1 ? '' : 's'} done this week.`, `${consistentWeeks()} good week${consistentWeeks() === 1 ? '' : 's'} in a row.`], facts: [`${minDoneOf(cov)} of ${minCats().length} essentials`] };
     return { h: [`${hm(thisW)} trained this week.`, lastSame < 1 ? (thisW ? 'Off to a start.' : 'Week starts now.') : d === 0 ? 'Level with last week.' : `${hm(Math.abs(d))} ${d > 0 ? 'ahead of' : 'behind'} last week.`],
       facts: [`${minDoneOf(cov)} of ${minCats().length} essentials`, ld, `${consistentWeeks()} consistent weeks`].filter(Boolean) };
   }
   const head = call.head[0];
-  return { h: [`${head}${/[.!]$/.test(head) ? '' : ' today.'}`, hrvBit || `${pl} done.`], facts: [sl, ld, pl].filter(Boolean) };
+  return { h: [`${head}${/[.!]$/.test(head) || /day$/.test(head) ? (/[.!]$/.test(head) ? '' : '.') : ' today.'}`, hrvBit || `${pl} done.`], facts: [sl, ld, hrvBit ? pl : null].filter(Boolean) };
 }
 function freshStrip() {
-  if (!garminReady()) return '';
+  if (!garminReady() || !linked()) return '';
   const gt = new Date(state.garmin.generated), ageH = (Date.now() - gt) / 3600000;
   const gapD = x => x ? Math.round((new Date(todayIso + 'T12:00:00') - new Date(x.d + 'T12:00:00')) / 86400000) : 99;
   const g = Math.max(gapD(lastWith(state.garmin.days, 'hrv')), gapD(lastWith(state.garmin.days, 'sleepS')));
@@ -1461,9 +1472,12 @@ function progRow(label, value, pct, color, caption) {
 }
 function consistentWeeks() {
   // full weeks in a row (not counting this one) with 3+ Garmin sessions
-  const { weeks, byWeek } = weeklyAgg(27);
+  const { weeks, byWeek } = weeklyAgg(27), need = Math.min(3, SPORT_ORDER.reduce((t, k) => t + (CFG.mix[k] || 0), 0) || 3);
   let n = 0;
-  for (let i = weeks.length - 2; i >= 0; i--) { if (byWeek[weeks[i]].n >= 3) n++; else break; }
+  for (let i = weeks.length - 2; i >= 0; i--) {
+    const st = weeks[i] >= getPlan().start ? planWeekStatus(planWeek(weeks[i])) : null;
+    if (Math.max(byWeek[weeks[i]].n, st ? st.done + st.extras.length : 0) >= need) n++; else break;
+  }
   return n;
 }
 
@@ -1576,6 +1590,7 @@ function thisWeekTable() {
 function mTrain() {
   setTimeout(loadRunMechanics, 0);
   if (!garminReady()) return renderGarminCard();
+  if (!linked()) return `${heroTrainingFor()}${renderStrength()}${connectCard()}`;
   return `${heroTrainingFor()}${heroWeek()}${yourNumbers()}${thisWeekTable()}${trainCharts()}`;
 }
 
@@ -1631,7 +1646,7 @@ function pendingDates() {
   return [...out];
 }
 async function pushDay(date) {
-  if (DEMO || state.ivError || !state.athleteId || !state.apiKey) return false;
+  if (DEMO || state.ivError || !hasCreds()) return false;
   const rec = (state.wellness || []).find(x => x.id === date);
   const keep = String(rec?.comments || '').split('\n').filter(l => l.trim() && !DAY_PREFIXES.some(p => l.startsWith(p)));
   const lines = DAY_PREFIXES.map(p => dayLine(date, p)).filter(Boolean);
@@ -1639,7 +1654,7 @@ async function pushDay(date) {
   try {
     const res = await fetch(`https://intervals.icu/api/v1/athlete/${state.athleteId}/wellness/${date}`, {
       method: 'PUT',
-      headers: { Authorization: 'Basic ' + btoa('API_KEY:' + state.apiKey), 'Content-Type': 'application/json' },
+      headers: { ...ivAuth(), 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: date, comments })
     });
     if (!res.ok) throw new Error(res.status);
@@ -1652,7 +1667,7 @@ async function setDayLine(date, prefix, text) {
   store.setItem(pendKey(date, prefix), text ? `${prefix} ${text}` : '');
   planRev++;   // plan status depends on the day log
   const ok = await pushDay(date);
-  state.syncMsg = ok || DEMO ? '' : 'Saved on this device — will sync to Intervals.icu when it can.';
+  state.syncMsg = ok || DEMO || !hasCreds() ? '' : 'Saved on this device — will sync to Intervals.icu when it can.';
   return ok;
 }
 async function flushPending() {
@@ -1721,17 +1736,23 @@ function garminReadiness(g) {
   return { level, text, last, avg7, band, sleepLast, sleep7, norm, soft, hard, canPush, rhrLast, rhr30 };
 }
 
+const PUSH_WEEK = CFG.caution ? 999 : { new: 6, some: 3 }[CFG.level] ?? 2;   // first plan week that may include hard sessions
 const LEVELS = { push: -1, go: 0, reduce: 1, z2: 2, rest: 4 };
 function coachCall() {
   const reasons = [];
   let level = 'go';
   const bump = l => { if (LEVELS[l] > LEVELS[level]) level = l; };
-  let r = null, acwr = null, canPush = false;
+  let r = null, acwr = null, canPush = false, known = false, learning = false;
   if (garminReady()) {
+    const recent = k => { const x = lastWith(state.garmin.days, k); return x && x.d >= daysAgoIso(2); };
+    known = recent('hrv') || recent('sleepS');
+    learning = known && (state.garmin.days.filter(d => d.hrv != null && d.d >= daysAgoIso(60)).length < 14 || !garminAcwr(state.garmin));
+  }
+  if (known || (garminReady() && garminAcwr(state.garmin))) {
     r = garminReadiness(state.garmin);
     acwr = garminAcwr(state.garmin);
-    bump(r.level);
-    canPush = r.canPush;
+    if (known) bump(r.level);
+    canPush = r.canPush && known && !learning && !!acwr && !CFG.caution && planWeek().n >= PUSH_WEEK;   // never push someone we don't know yet
     if (r.avg7 && r.band?.hrvLow) reasons.push({ tone: r.avg7 >= r.band.hrvLow ? 'good' : 'warn', text: `HRV ${r.avg7} ms (7-day) vs baseline ${r.band.hrvLow}–${r.band.hrvHigh}.` });
     if (r.sleepLast?.sleepS) reasons.push({ tone: r.soft.some(s => s.startsWith('Slept')) ? 'warn' : 'good', text: `Slept ${fmtHm(r.sleepLast.sleepS)}${r.norm ? ` (norm ${fmtHm(r.norm)})` : ''}.` });
     if (r.rhrLast && r.rhr30 && r.rhrLast >= r.rhr30 + 5) reasons.push({ tone: 'warn', text: `Resting HR ${r.rhrLast}, ${Math.round(r.rhrLast - r.rhr30)} above normal.` });
@@ -1741,19 +1762,21 @@ function coachCall() {
     }
   }
   if (state.feel === 'beat') { bump('z2'); canPush = false; reasons.push({ tone: 'warn', text: 'You feel beat — trust it.' }); }
-  else if (state.feel === 'sore') { canPush = false; if (r && r.soft.length >= 1) bump('reduce'); reasons.push({ tone: 'neutral', text: r && r.soft.length >= 1 ? 'Sore plus a recovery flag — trim.' : 'Sore, but recovery numbers are fine — train, warm up longer.' }); }
+  else if (state.feel === 'sore') { canPush = false; if (r && r.soft.length >= 1) bump('reduce'); reasons.push({ tone: 'neutral', text: !known ? 'Sore, so today is a little shorter. Stop if soreness turns into pain.' : r && r.soft.length >= 1 ? 'Sore plus a recovery flag — trim.' : 'Sore, but recovery numbers are fine — train, warm up longer.' }); }
+  if (!known && state.feel === 'sore') bump('reduce');
+  if (learning) reasons.push({ tone: 'neutral', text: 'Still learning your normal. Recovery advice sharpens after two to four weeks of data.' });
   if (level === 'go' && canPush) level = 'push';
 
   const HEAD = {
     push:   ['Push day', 'Everything lines up. Take the load jumps where suggested, or add 10 easy minutes.', 'var(--accent)'],
-    go:     ['Green light', 'Train as planned.', 'var(--green)'],
+    go:     known ? ['Green light', 'Train as planned.', 'var(--green)'] : state.feel ? ['Good to go', 'Train as planned. Stop if something hurts.', 'var(--green)'] : ['Your call', linked() ? 'No recent sleep or HRV, so go by feel. Tap how you feel and the plan adjusts.' : 'Tap how you feel and the plan adjusts.', 'var(--green)'],
     reduce: ['Train, but trim', `Drop the last set of each lift. Keep cardio extra easy, under ${EASY_CAP} bpm.`, 'var(--yellow)'],
     z2:     ['Easy only', `Easy cardio, heart rate under ${Z2_CAP}. No hard lifting today.`, 'var(--orange)'],
     rest:   ['Rest day', 'Mobility and a walk. That is the whole session.', 'var(--red)'],
   };
   const race = CFG.races.find(x => x.date === todayIso);
   if (race) return { level: 'go', head: ['Race day', `${esc(race.name)}. Start slower than feels right. Skip it if you are sick or a pain is getting worse.`, 'var(--yellow)'], reasons, r, acwr };
-  return { level, head: HEAD[level], reasons, r, acwr };
+  return { level, head: HEAD[level], reasons, r, acwr, known };
 }
 
 // ── Strength log ────────────────────────────────────────────────────
@@ -1878,7 +1901,7 @@ function mToday() {
   const dow = new Date().getDay();
   const review = renderWeeklyReview();
   const strength = s.cat === 'lower' || s.cat === 'upper', cardio = !!s.steps;
-  const LVL = { push: ['Push', 'good'], go: ['Go', 'good'], reduce: ['Trim', 'warn'], z2: ['Easy only', 'warn'], rest: ['Rest', 'bad'] }[call.level] || ['—', ''];
+  const LVL = { push: ['Push', 'good'], go: [call.known || state.feel ? 'Go' : 'By feel', call.known || state.feel ? 'good' : ''], reduce: ['Trim', 'warn'], z2: ['Easy only', 'warn'], rest: ['Rest', 'bad'] }[call.level] || ['—', ''];
   const sessPill = strength ? `${st.focus} · ${st.scheme.sets}×${st.scheme.reps}` : cardio ? (s.mins >= 120 ? `${hm(s.mins)} h` : `${s.mins} min`) : 'Bonus';
 
   return `
@@ -1897,9 +1920,11 @@ function mToday() {
     ${srcLine('Garmin + Intervals.icu')}
   </div>
 
-  <div class="m-tiles">
-    ${tiles.map(t => `<button class="m-tile" onclick="setTab('${t.tab}')"><div class="m-tile-top"><span>${t.k}</span>${t.p}</div><div class="m-tile-v">${t.v}</div>${t.viz}${srcLine(t.src)}</button>`).join('')}
-  </div>
+  ${connectCard()}
+  ${!linked() ? '' : `<div class="m-tiles">
+    ${tiles.filter(t => t.v !== '—').map(t => `<button class="m-tile" onclick="setTab('${t.tab}')"><div class="m-tile-top"><span>${t.k}</span>${t.p}</div><div class="m-tile-v">${t.v}</div>${t.viz}${srcLine(t.src)}</button>`).join('')}
+  </div>`}
+  ${linked() && tiles.some(t => t.v === '—') ? `<div class="g-s" style="margin:-4px 4px 12px">${tiles.filter(t => t.v === '—').map(t => t.k).join(', ').replace(/, ([^,]*)$/, ' and $1')} will show up once there’s enough data.</div>` : ''}
 
   <div class="card m-sess">
     <div class="m-row"><div class="card-title">Today's session</div>${pill(sessPill)}</div>
@@ -1911,8 +1936,9 @@ function mToday() {
     ${s.warmup?.length ? protoBlock('pick-warm', cardio ? 'Before you go' : 'Warm-up', s.warmup, '') : ''}
     ${cardio ? '' : `<div class="session-section">${s.exercises.map((ex, i) => exerciseRow(ex, i, s)).join('')}</div>`}
     ${s.cooldown?.length ? protoBlock('pick-cool', s.cat === 'z2' ? 'Mobility' : 'Cool-down', s.cooldown, '') : ''}
-    ${strength ? `<button class="b-save" onclick="logSession('${s.cat}')">Save lifts</button><div class="m-auto">Wear the watch and the session is picked up on its own; saving lifts tracks your weights through the block.</div>`
-      : cardio ? `<div class="m-auto">Your watch logs this — the plan works out which session it was. <a href="#" onclick="logSession('${TYPES[s.type].tag}');return false;">No watch? Mark it done</a></div>`
+    ${strength ? `<button class="b-save" onclick="logSession('${s.cat}')">Save lifts</button><div class="m-auto">${linked() ? 'Your watch ticks this off on its own. Saving lifts' : 'Saving'} tracks your weights so the next session can suggest a load.</div>`
+      : cardio ? linked() ? `<div class="m-auto">Your watch ticks this off on its own. <a href="#" onclick="logSession('${TYPES[s.type].tag}');return false;">No watch today? Mark it done</a></div>`
+      : `<button class="b-save" onclick="logSession('${TYPES[s.type].tag}')">Mark it done</button>`
       : `<button class="b-save" onclick="logSession('${s.cat}')">Done — log ${CAT_LABEL[s.cat]}</button>`}
     ${alts.length ? `<div class="m-alts">${alts.map(k => `<button onclick="setPick('${k}')">${esc(keyLabel(k, st))} instead</button>`).join('')}</div>` : ''}
     ${state.syncMsg ? `<div class="g-s" style="text-align:center;margin-top:6px">${state.syncMsg}</div>` : ''}
@@ -1940,6 +1966,7 @@ function renderWeeklyReview() {
   const mins = acts.reduce((s, a) => s + (a.dur || 0) / 60, 0);
   const lws = planWeekStatus(planWeek(lastMon));
   const inPlan = lastMon >= getPlan().start;
+  if (!inPlan) return '';                          // nobody is graded on the week before they joined
   const lcov = weekCoverage(lws);
   const cats = minCats(), miss = cats.filter(([c]) => !lcov[c]).map(([, l]) => esc(l)), hit = cats.length - miss.length;
   const planPct = inPlan && lws.planned ? Math.round(lws.done / lws.planned * 100) : null;
@@ -2021,7 +2048,7 @@ function trainCharts() {
       const sp = sportOf(a);
       const mi = a.dist ? fmtDist(a.dist) : '';
       return `<div class="m-act"><i style="background:${SPORTS[sp].color}"></i><div><div class="m-act-n">${esc(a.name && a.name.length > 1 ? a.name : SPORTS[sp].label)}</div>
-        <div class="g-s">${new Date(String(a.t).replace(' ', 'T')).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · ${[hm((a.dur || 0) / 60), mi, a.hr && `${a.hr} bpm`, a.load && `load ${Math.round(a.load)}`].filter(Boolean).join(' · ')}</div></div></div>`;
+        <div class="g-s">${new Date(String(a.t).replace(' ', 'T')).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · ${[hm((a.dur || 0) / 60), mi, a.hr && `${a.hr} bpm`, a.load && `load ${Math.round(a.load)}`, a.dev && esc(a.dev)].filter(Boolean).join(' · ')}</div></div></div>`;
     }).join('')}
     ${srcLine('Garmin activities')}
   </div>`;
@@ -2215,6 +2242,9 @@ function phase(mon) {
 }
 const r5 = m => Math.max(15, Math.round(m / 5) * 5);
 const WAVE = [1, 1.12, 1.25, 1, 1.25, 1.38, 1.5, 1.12];
+// How far the longest session can grow after k building weeks: about 8% each,
+// or a few minutes a week while sessions are still short.
+const ramp = (sport, base, k) => Math.max(base * Math.pow(1.08, k), sport === 'run' ? Math.min(60, base + 4 * k) : sport === 'mtb' ? Math.min(120, base + 8 * k) : 0);
 // Longest session of a sport this week
 function longMins(sport, mon, p) {
   const s = simpleById[sport], base = sport === 'run' ? CFG.runLong : sport === 'mtb' ? CFG.rideLong : s.mins;
@@ -2225,7 +2255,7 @@ function longMins(sport, mon, p) {
     if (leg) {
       let k = 0;                                                    // building weeks behind us
       for (let i = 0; i < p.n; i++) { const q = phase(addDays(getPlan().start, 7 * i)); if (!q.deload) k++; }
-      peak = Math.min(Math.max(base, raceTarget(sport, leg)), base * Math.pow(1.08, k));
+      peak = Math.min(Math.max(base, raceTarget(sport, leg)), ramp(sport, base, k));
     }
     return Math.min(cap, peak * (p.vol ?? (p.deload ? 0.7 : 1)));
   }
@@ -2242,13 +2272,13 @@ function planWeek(dateIso = todayIso) {
   for (let i = 0; i < n('upper'); i++) add(i % 2 ? 'upperB' : 'upperA', dl ? 40 : 50);
 
   const runs = n('run'), L = longMins('run', mon, p), easy = r5(Math.min(50, Math.max(20, L * 0.7)));
-  const canPush = !dl && p.n >= 2 && L >= 35, quality = { 2: 'hills', 4: 'hills', 5: 'tempo', 6: 'hills' }[p.idx];
+  const canPush = !dl && p.n >= PUSH_WEEK && L >= 35, quality = { 2: 'hills', 4: 'hills', 5: 'tempo', 6: 'hills' }[p.idx];
   if (runs) {
     if (raceWk) for (let i = 0; i < runs; i++) add('easy', 25 - i * 5);
     else {
       add('long', r5(L));
       if (runs > 1) add('easy', easy, { strides: canPush });
-      if (runs > 2) { if (canPush && quality) add(quality, 40); else if (p.idx === 7 && !p.race && p.n >= 2) add('test', 30); else add('easy', easy); }
+      if (runs > 2) { if (canPush && quality) add(quality, 40); else if (p.idx === 7 && !p.race && p.n >= PUSH_WEEK) add('test', 30); else add('easy', easy); }
       for (let i = 3; i < runs; i++) add('easy', r5(Math.max(20, easy * 0.85)));
     }
   }
@@ -2257,7 +2287,7 @@ function planWeek(dateIso = todayIso) {
     if (raceWk) for (let i = 0; i < rides; i++) add('rideEasy', 35 - i * 10);
     else {
       add('rideLong', r5(RL));
-      if (rides > 1) { if (!dl && p.n >= 2 && RL >= 60) add('rideClimb', 60); else add('rideEasy', 45); }
+      if (rides > 1) { if (!dl && p.n >= PUSH_WEEK && RL >= 60) add('rideClimb', 60); else add('rideEasy', 45); }
       for (let i = 2; i < rides; i++) add('rideEasy', 45);
     }
   }
@@ -2268,7 +2298,8 @@ function planWeek(dateIso = todayIso) {
     add('race', Object.values(r.legs).reduce((a, b) => a + b, 0), { race: r });
   });
   S.forEach((s, i) => s.key = `${s.type}${i}`);
-  const sch = dl && p.idx !== 3 && p.idx !== 7 ? STR_SCHEME[3] : STR_SCHEME[p.idx];
+  const beginner = CFG.level === 'new', gentle = CFG.caution || (CFG.level === 'new' && p.n < 6);
+  const sch = (dl && (gentle || (p.idx !== 3 && p.idx !== 7))) ? STR_SCHEME[3] : gentle ? { ...STR_SCHEME[0], note: CFG.caution ? 'Light and smooth. Never hold your breath.' : 'Learn the movements first. Leave 3 reps in the tank.' } : beginner && STR_SCHEME[p.idx].reps < 8 ? STR_SCHEME[dl ? 3 : 4] : STR_SCHEME[p.idx];
   const short = p.race ? (p.out === 0 ? 'Race week' : `${p.out} week${p.out > 1 ? 's' : ''} to go`) : p.name === 'Recover' ? 'Recovery week' : `Week ${p.idx + 1} of ${BLOCK.length}`;
   const canShift = !p.race && !CFG.races.some(r => r.main);   // with a race date fixed, a week can only be eased, not repeated
   const label = p.race ? (p.out === 0 ? `${p.race.name} · race week` : `${p.race.name} · ${p.out} week${p.out > 1 ? 's' : ''} out`) : p.name === 'Recover' ? 'After your race' : `Block ${p.block} · week ${p.idx + 1} of ${BLOCK.length}`;
@@ -2378,7 +2409,7 @@ function planWeekStatus(wk) {
       else extras.push({ act: null, date: d, c: { sport: sp, type: tt, why: 'marked done on Today', sure: true } });
     });
   }
-  const doneMins = acts.reduce((s, a) => s + (a.dur || 0) / 60, 0);
+  const doneMins = acts.reduce((s, a) => s + (a.dur || 0) / 60, 0) + sessions.reduce((t, x) => t + (x.done && !x.act ? x.mins : 0), 0);
   const bySport = {}; acts.forEach(a => { const sp = actSport(a); bySport[sp] = (bySport[sp] || 0) + (a.dur || 0) / 60; });
   const res = { ...wk, sessions, extras, acts, doneMins, bySport, done: sessions.filter(s => s.done).length, planned: sessions.length };
   if (statusCache.size > 60) statusCache.clear();
@@ -2481,7 +2512,7 @@ function runSteps(r, cap) {
   if (r.type === 'easy' || r.type === 'long') {
     const st = r.strides && m >= 25 ? repMins(6, 1 / 3, 1 / 3) : 0;
     step('Warm up', 5, 1, `Walk a minute, then jog. ${warm}`);
-    step(r.type === 'long' ? 'Steady and easy' : 'Easy', Math.max(5, Math.round(m - 8 - st)), 2, `HR under ${cap}. Walk the climbs if it goes past ${cap}.`);
+    step(r.type === 'long' ? 'Steady and easy' : 'Easy', Math.max(5, Math.round(m - 8 - st)), 2, CFG.level === 'new' && weeksBetween(getPlan().start, mondayOf(todayIso)) < 6 ? `Jog 2 min, walk 1 min, repeat. HR under ${cap}. Drop the walks when it feels easy.` : `HR under ${cap}. Walk the climbs if it goes past ${cap}.`);
     if (st) step('Strides', st, 4, '6 × 20 s quick and relaxed. Walk back between.', { n: 6, on: 1 / 3, off: 1 / 3 });
     step('Cool down', 3, 0, 'Walk.');
   } else if (r.type === 'hills') {
@@ -2651,7 +2682,7 @@ function sessionRow(s, st, nextKey) {
   const det = s.done ? `<div class="rp-why">${s.act ? `Detected from your watch: ${esc(s.why)}.` : esc((s.why || 'done')[0].toUpperCase() + (s.why || 'done').slice(1)) + '.'}
       ${canFix && !DEMO ? `<button onclick="event.preventDefault();retag('${s.date}','${s.sport}','${s.detected || s.type}')">Not right? Change</button>` : ''}</div>` : '';
   return `<details class="rp-row ${s.done ? 'done' : s.key === nextKey ? 'next' : ''}${s.bonus ? ' bonus' : ''}"><summary><i style="background:${T.color}"></i><b>${esc(sessLabel(s))}</b><span>${status}</span></summary>
-    <div class="rp-det">${det}${s.done ? '' : sessionDetail(s, st)}</div></details>`;
+    <div class="rp-det">${det}${s.done ? '' : sessionDetail(s, st) + (!linked() && st.start <= todayIso && st.end >= todayIso ? `<button class="wz-btn" style="margin-top:12px;width:100%" onclick="logSession('${T.tag}')">I did this today</button>` : '')}</div></details>`;
 }
 function planHero(st, nextKey) {
   const pct = st.planned ? st.done / st.planned * 100 : 0;
@@ -2664,7 +2695,7 @@ function planHero(st, nextKey) {
     ${progRow('This week', `${st.done} of ${st.planned} sessions · ${hm(st.doneMins)}`, pct, 'var(--accent)',
       `${hm(st.planMins)} planned${bonus.length ? ` · +${bonus.length} bonus` : ''}`)}
     <div class="rp-sess">${st.sessions.map(s => sessionRow(s, st, nextKey)).join('')}${bonus.map(s => sessionRow(s, st, nextKey)).join('')}</div>
-    <div class="g-s" style="margin-top:8px">Sessions tick off on their own when your watch syncs. Tap one for the details, or to fix how it was read.</div>
+    <div class="g-s" style="margin-top:8px">${linked() ? 'Sessions tick off on their own when your watch syncs. Tap one for the details, or to fix how it was read.' : 'Tap a session for the details, or to tick it off.'}</div>
     ${state.planMsg ? `<div class="g-s" style="margin-top:8px;color:var(--accent)">${esc(state.planMsg)}</div>` : ''}
   ${srcLine('Watch-detected from Garmin')}</div>`;
 }
@@ -2697,7 +2728,8 @@ function sessionReview(a, type) {
 function lastSessionCard() {
   if (!garminReady()) return '';
   const a = state.garmin.acts.filter(inPlan).sort((x, y) => String(y.t).localeCompare(String(x.t)))[0];
-  if (!a) return `<div class="card m-card"><div class="card-title">Last session</div><div class="g-s" style="margin-top:6px">Nothing recorded yet.</div></div>`;
+  if (!a && !linked()) return '';
+  if (!a) return `<div class="card m-card"><div class="card-title">Last session</div><div class="g-s" style="margin-top:6px">Nothing recorded yet. Your next session shows up here.</div></div>`;
   const d = actDate(a);
   const st = d >= getPlan().start ? planWeekStatus(planWeek(d)) : null;
   const s = st?.sessions.find(x => x.act && x.act.id === a.id);
@@ -2840,7 +2872,7 @@ function renderGarminCard() {
   if (CFG.source === 'intervals') return card(state.ivError ? 'Offline' : 'Loading…', state.ivError ? '<div class="g-note">Couldn’t reach Intervals.icu. Check your connection, then try again.</div><button class="wz-btn" onclick="fetchData()">Try again</button>' : '');
   if (st === 'idle' || st === 'loading') return card('Loading…', '');
   if (st === 'missing') return card('Not connected yet', `<div class="g-note">The dashboard can’t find your Garmin file. It appears after the first successful pull:</div>
-    <ol class="wz-ol"><li>Add your two secrets to your repo (setup guide, step 4).</li><li>Open the Actions tab, choose <b>Garmin pull</b>, then <b>Run workflow</b>.</li><li>Wait for the green tick, then reload this page.</li></ol>
+    <ol class="wz-ol"><li>Add your two secrets to your repo (README, under Garmin direct).</li><li>Open the Actions tab, choose <b>Garmin pull</b>, then <b>Run workflow</b>.</li><li>Wait for the green tick, then reload this page.</li></ol>
     ${GH_REPO ? `<a class="wz-btn" target="_blank" rel="noopener" href="https://github.com/${GH_REPO}/actions">Open my Actions tab</a>` : '<div class="g-s">On a custom domain, set REPO_OVERRIDE near the top of the script first.</div>'}
     <button class="wz-link" onclick="saveCfg({source:'intervals'},{reload:true})">Use Intervals.icu data for now</button>`);
   return card('Locked', `<div class="g-note">${st === 'badpass' ? '<span style="color:var(--red)">That passphrase didn’t work.</span> ' : ''}Enter the DASH_PASSPHRASE you saved in your repo. It stays on this device.</div>
@@ -2869,11 +2901,11 @@ function heroTrainingFor() {
   return `
   <div class="hero">
     <div class="hero-k">${race ? 'Training for' : 'Current focus'}</div>
-    <div class="hero-h">${race ? esc(race.name) : 'Build the base'}</div>
+    <div class="hero-h">${race ? esc(race.name) : GOAL_HERO[CFG.goal] || 'Build the base'}</div>
     <div class="hero-sub">${race ? `${shortDate(race.date)}, ${countdown(race)} · ${esc(st.focus.toLowerCase())}` : `No race planned · ${esc(st.label.toLowerCase())} · ${esc(st.focus.toLowerCase())}`}</div>
     ${progRow('Plan, this week', `${st.done} of ${st.planned} sessions`, pp, 'var(--accent)', open.length ? `Open: ${open.slice(0, 4).map(esc).join(', ')}${open.length > 4 ? '…' : ''}` : 'Week done')}
     ${cats.length > 1 ? progRow('Weekly essentials', `${minDone} of ${cats.length}`, minDone / cats.length * 100, '#3B82F6', minDone === cats.length ? 'Covered. Anything else is a bonus' : `Next: ${next.map(esc).join(', ')}`) : ''}
-    ${progRow('Consistent weeks in a row', `${Math.min(cw, 8)} of 8`, cw / 8 * 100, '#E2572B', cw >= 8 ? 'Two months of steady training. This is what works' : 'Weeks with 3+ sessions. Eight straight is the target')}
+    ${progRow('Consistent weeks in a row', `${Math.min(cw, 8)} of 8`, cw / 8 * 100, '#E2572B', cw >= 8 ? 'Two months of steady training. This is what works' : `Weeks with ${Math.min(3, st.planned || 3)}+ sessions. Eight straight is the target`)}
   ${srcLine('Plan + Garmin')}</div>`;
 }
 
@@ -2987,13 +3019,18 @@ function settingsCard() {
   const g = state.garmin;
   return `<div class="card m-card m-settings">
     <div class="card-title">Settings</div>
-    <div class="g-s">${SRC} updated ${new Date(g.generated).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. ${DEMO ? 'Sample data.' : cfgSync === 'ok' ? 'Setup backed up to your Intervals.icu account.' : cfgSync === 'fail' ? 'Setup is saved on this device only. Use the setup code for other devices.' : 'Setup saved on this device.'}</div>
+    <div class="g-s">${!linked() ? '' : `${SRC} updated ${new Date(g.generated).toLocaleString('en-US', { weekday: 'short', hour: 'numeric', minute: '2-digit' })}. `}${DEMO ? 'Sample data.' : cfgSync === 'ok' ? 'Setup backed up to your Intervals.icu account.' : cfgSync === 'fail' ? 'Setup is saved on this device only. Use the setup code for other devices.' : 'Setup saved on this device.'}</div>
     ${state.cfgMsg ? `<div class="g-s" style="color:var(--accent)">${esc(state.cfgMsg)}</div>` : ''}
     <div class="m-links">
       <a href="#" onclick="openWiz(1);return false;">Sports, races and heart rate</a>
+      ${DEMO ? '' : '<a href="#" onclick="openQuiz();return false;">Answer the questions again</a>'}
+      ${linked() ? '' : '<a href="#" onclick="state.connect=true;render();return false;">Connect a watch</a>'}
       <a href="#" onclick="copySetup();return false;">Copy setup code</a>
       ${CFG.source === 'garmin' ? `<a href="#" onclick="toggleGhSetup();window.scrollTo(0,0);return false;">${ghToken() ? 'Refresh settings' : 'Set up Refresh button'}</a><a href="#" onclick="lockGarmin();return false;">Lock Garmin on this device</a>` : ''}
-      ${DEMO ? '' : '<a href="#" onclick="clearCredentials();return false;">Reset Intervals login</a>'}
+      ${hasCreds() && !DEMO ? '<a href="#" onclick="clearCredentials();return false;">Disconnect Intervals.icu</a>' : ''}
+      ${isHosted || DEMO ? `<a href="${HOSTED.feedback}" target="_blank" rel="noopener">Send feedback</a>` : ''}
+      <a href="privacy.html">Privacy</a>
+      ${DEMO ? '' : '<a href="#" onclick="eraseAll();return false;">Erase everything</a>'}
     </div></div>`;
 }
 
@@ -3001,13 +3038,16 @@ function render() {
   const app = $('#app');
   refreshToday();
   const shell = html => { app.innerHTML = `<div class="m-wrap">${html}</div>`; };
-  if (state.wiz) { const a = document.activeElement?.id; shell(renderWizard()); if (a && document.getElementById(a)) document.getElementById(a).focus(); return; }
-  const creds = state.athleteId && state.apiKey;
-  if (!DEMO && !creds) { shell(CFG.done || state.connect ? renderSetup() : renderWelcome()); return; }
+  if (state.wiz) { const a = document.activeElement?.id; shell(state.wiz.quiz ? renderQuiz() : renderWizard()); if (a && document.getElementById(a)) document.getElementById(a).focus(); return; }
+  if (!linked()) {
+    if (state.connect || (CFG.done && CFG.source === 'garmin')) { shell(isHosted ? renderHostedConnect() : renderSetup()); return; }
+    if (!CFG.done) { shell(renderWelcome()); return; }
+  }
   if (!state.loaded) { app.innerHTML = '<div class="loading"><span class="spinner"></span>Loading dashboard...</div>'; return; }
-  if (state.credErr) { shell(renderSetup()); return; }
-  if (!CFG.done) { openWiz(0); return; }
-  if (state.view === 'desktop') renderDesktop(); else renderPhone();
+  if (state.credErr) { shell(isHosted ? renderHostedConnect() : renderSetup()); return; }
+  if (!CFG.done) { openQuiz(); return; }
+  document.body.className = (linked() ? state.view : 'phone') + '-view';
+  if (state.view === 'desktop' && linked()) renderDesktop(); else renderPhone();
   if (DEMO) app.insertAdjacentHTML('afterbegin', '<div class="demo-b">Sample data for a made-up athlete. <a href="./">Set up your own</a></div>');
 }
 
@@ -3039,7 +3079,7 @@ function wizCheck(step) {
 }
 const wizSet = (path, v) => { const k = path.split('.'), last = k.pop(); k.reduce((o, x) => o[x] = o[x] ?? {}, state.wiz.d)[last] = v; };
 const wizNum = (path, el) => wizSet(path, Math.max(0, parseInt(el.value, 10) || 0));
-function wizPick(path, v) { wizSet(path, v); render(); }
+function wizPick(path, v) { wizSet(path, v); state.wiz.err = ''; render(); }
 function wizStep(id, d) {
   const m = state.wiz.d.mix; m[id] = Math.max(0, Math.min(7, (m[id] || 0) + d)); render();
 }
@@ -3107,12 +3147,12 @@ const numIn = (path, v, unit, ph = '') => `<div class="wz-num"><input type="numb
 function renderWelcome() {
   return `<div class="wz">
     <h1 class="t-head">Your training, <span>one page.</span></h1>
-    <p class="wz-lead">Pick your sports, add your races, and get a plan that adjusts to how you slept, how you feel and how much time you have.</p>
-    <div class="card m-card"><button class="b-save" onclick="openWiz(0)">Set up my dashboard</button>
+    <p class="wz-lead">Answer a few quick questions and get a training plan built around your life. Free, no account needed.</p>
+    <div class="card m-card"><button class="b-save" onclick="openQuiz()">${store.getItem('quiz') ? 'Pick up where I left off' : 'Build my plan'}</button>
       <a class="wz-alt" href="?demo">Look around with sample data first</a></div>
     <details class="card m-card"><summary class="card-title">I already set this up on another device</summary>
-      <p class="g-s" style="margin:12px 0">If you use Intervals.icu, just connect it and your setup follows. Otherwise paste the setup code from your other device.</p>
-      <button class="wz-btn" onclick="state.connect=true;render()">Connect Intervals.icu</button>
+      <p class="g-s" style="margin:12px 0">${isHosted && !HOSTED.clientId ? 'On your other device, open Recover and tap Copy setup code. Paste it here.' : 'If you use Intervals.icu, just connect it and your setup follows. Otherwise paste the setup code from your other device.'}</p>
+      ${isHosted && !HOSTED.clientId ? '' : '<button class="wz-btn" onclick="state.connect=true;render()">Connect Intervals.icu</button>'}
       <div class="g-unlock" style="margin-top:10px"><input id="wiz-code" placeholder="Setup code" aria-label="Setup code"><button onclick="pasteSetup()">Load</button></div>
       ${state.cfgMsg ? `<p class="g-s">${state.cfgMsg}</p>` : ''}</details>
   </div>`;
@@ -3136,7 +3176,7 @@ function wizYou(d) {
   return `<h1 class="t-head">First, <span>the basics.</span></h1>
   <div class="card m-card"><label class="wz-l" for="wz-name">Your name</label><input class="wz-in" id="wz-name" maxlength="30" value="${esc(d.name)}" oninput="wizSet('name',this.value)">
     <div class="wz-l">Distances and weights</div>${choice('units', d.units, [['mi', 'Miles, lb'], ['km', 'Km, kg']])}
-    <div class="wz-l">How should it get your data?</div>${choice('source', d.source, [['intervals', 'Quick start', 'Any watch, Garmin included, that syncs to Intervals.icu. Start here.'], ['garmin', 'Garmin direct', 'Adds sleep stages and Body Battery. Takes 10 extra minutes; you can switch later.']])}
+    ${isHosted ? '' : '<div class="wz-l">How should it get your data?</div>'}${isHosted ? '' : choice('source', d.source, [['intervals', 'Quick start', 'Any watch, Garmin included, that syncs to Intervals.icu. Start here.'], ['garmin', 'Garmin direct', 'Adds sleep stages and Body Battery. Takes 10 extra minutes; you can switch later.']])}
   </div>`;
 }
 function wizSportsStep(d) {
@@ -3220,13 +3260,256 @@ function wizReview(d) {
     ${line('Races', d.races.length ? d.races.map(r => `${esc(r.name)}, ${shortDate(r.date)}`).join('; ') : 'None', 2)}
     ${line('Easy-day ceiling', `${hrModel(d.hr).cap} bpm`, 3)}
     ${line('Work around', [...d.limits.map(l => LIMITS[l]), d.notes && 'your notes'].filter(Boolean).join(', ') || 'Nothing', 4)}
-    ${line('Data', d.source === 'garmin' ? 'Garmin + Intervals.icu' : 'Intervals.icu', 0)}
+    ${isHosted ? '' : line('Data', d.source === 'garmin' ? 'Garmin + Intervals.icu' : 'Intervals.icu', 0)}
   </div>
   ${main && wk < 6 && Object.values(main.legs).reduce((a, b) => a + b, 0) > 90 ? `<div class="m-take warn">${esc(main.name)} is close. ${wk} week${wk === 1 ? '' : 's'} is enough to sharpen, not to build from scratch, so the plan stays cautious.</div>` : ''}
   ${short.length ? `<div class="m-take warn">Your time limit for one ${short.map(k => k === 'run' ? 'run' : 'ride').join(' and ')} is shorter than ${esc(main.name)} usually needs. The plan respects your limit; raise it in Sports if you can.</div>` : ''}`;
 }
 
-// ── connect screen with a live checklist ──
+// ════════════════════════════════════════════════════════════════════
+//  FIRST-TIME QUESTIONS — seven to nine short screens, each one changes
+//  the plan. Everything can be fine-tuned later in Settings.
+// ════════════════════════════════════════════════════════════════════
+const GOALS = { race: ['Get ready for a race', 'Build up, then arrive rested'], fit: ['Get fitter', 'More endurance and energy'], strong: ['Get stronger', 'Lifting comes first'], steady: ['Stay consistent', 'A plan that fits real life'] };
+const GOAL_HERO = { fit: 'Get fitter', strong: 'Get stronger', steady: 'Stay consistent' };
+const LEVELS_Q = { new: ['Just starting, or coming back', 'Little or nothing in the last two months'], some: ['On and off', 'Most weeks, but not every week'], regular: ['Consistent', 'Three or more sessions a week for months'] };
+const WATCHES = { garmin: 'Garmin', apple: 'Apple Watch', coros: 'Coros', polar: 'Polar', suunto: 'Suunto', wahoo: 'Wahoo', strava: 'Strava only', other: 'Something else', none: 'No watch' };
+const QUIZ = [
+  ['goal', () => true, qGoal], ['race', d => d.goal === 'race', qRace], ['sports', () => true, qSports], ['time', () => true, qTime], ['level', () => true, qLevel],
+  ['equip', d => d.q.picks.includes('lift'), qEquip], ['body', () => true, qBody], ['you', () => true, qYou], ['watch', () => true, qWatch], ['done', () => true, qDone],
+];
+const quizSteps = d => QUIZ.filter(q => q[1](d));
+function openQuiz() {
+  let saved = null; try { saved = JSON.parse(store.getItem('quiz') || 'null'); } catch (e) {}
+  const d = saved?.d || { ...structuredClone(CFG), goal: CFG.done ? CFG.goal : '', level: CFG.done ? CFG.level : '', units: CFG.done || /US|GB|LR|MM/.test((navigator.language || '').split('-')[1] || 'US') ? CFG.units : 'km',
+    q: { picks: CFG.done ? [...(CFG.mix.lower || CFG.mix.upper ? ['lift'] : []), ...Object.keys(CFG.mix).filter(k => CFG.mix[k] && !['lower', 'upper'].includes(k))] : [], days: CFG.days || 3 } };
+  state.wiz = { quiz: true, step: Math.min(saved?.step || 0, quizSteps(d).length - 1), d, race: saved?.race || null, err: '' };
+  render(); window.scrollTo(0, 0);
+}
+function quizCheck(id) {
+  const { d, race } = state.wiz;
+  if (id === 'goal' && !d.goal) return 'Pick one to continue.';
+  if (id === 'race' && race) { raceSave(); if (state.wiz.race) return state.wiz.err; }
+  if (id === 'sports' && !d.q.picks.length) return 'Pick at least one.';
+  if (id === 'level' && !d.level) return 'Pick the closest one.';
+  if (id === 'you') {
+    if (!d.name.trim()) return 'Add a first name or nickname.';
+    if (!d.hr.age) return 'Add your age. It sets your easy heart rate.';
+    if (d.hr.age < 16) return 'This app is for ages 16 and up.';
+    if (d.hr.age > 100) return 'Check that age.';
+  }
+  return '';
+}
+function quizGo(by) {
+  const w = state.wiz, steps = quizSteps(w.d);
+  if (by > 0) { const e = quizCheck(steps[w.step][0]); if (e) { w.err = e; render(); document.querySelector('[role=alert]')?.scrollIntoView({ block: 'center' }); return; } }
+  w.err = '';
+  if (by > 0 && steps[w.step][0] === 'race') w.d.races.filter(r => r.date >= todayIso).forEach(r => Object.keys(r.legs).forEach(k => { if (!w.d.q.picks.includes(k)) w.d.q.picks.push(k); }));
+  w.step = Math.max(0, Math.min(quizSteps(w.d).length - 1, w.step + by));
+  if (quizSteps(w.d)[w.step][0] === 'race' && !w.race && !w.d.races.length) w.race = { id: 'r' + Date.now().toString(36), name: '', date: '', main: true, legs: {} };
+  if (quizSteps(w.d)[w.step][0] === 'done') shapePlan(w.d);
+  render(); window.scrollTo(0, 0);
+}
+const quizPick = id => { const q = state.wiz.d.q; q.picks = q.picks.includes(id) ? q.picks.filter(x => x !== id) : [...q.picks, id]; state.wiz.err = ''; render(); };
+function quizCustom() {
+  const el = $('#wiz-custom'), label = (el?.value || '').trim().slice(0, 30);
+  if (!label) return;
+  const id = 'c' + Date.now().toString(36);
+  state.wiz.d.custom.push({ id, label, match: '', mins: 45, hard: false }); state.wiz.d.q.picks.push(id); render();
+}
+function quizRaceIdea(i) { const w = state.wiz, [name, legs] = RACE_IDEAS[i]; w.race = { ...w.race, name: w.race?.name && !RACE_IDEAS.some(r => r[0] === w.race.name) ? w.race.name : name, legs: { ...legs } }; w.err = ''; render(); }
+function quizNoRace() { const w = state.wiz; w.race = null; w.d.races = []; w.d.goal = 'fit'; render(); window.scrollTo(0, 0); }
+
+// Turn the answers into a week: one session per training day, race sports and the goal first.
+function shapePlan(d) {
+  const legs = d.goal === 'race' ? Object.assign({}, ...d.races.filter(r => r.date >= todayIso).map(r => r.legs)) : {};
+  const weight = u => u in legs ? 3 : u === 'lift' ? (d.goal === 'strong' ? 3 : 1.4) : d.goal === 'strong' ? 1 : 1.5;
+  const cap = u => u === 'lift' ? 4 : u === 'run' ? (d.level === 'new' ? 3 : 5) : PRESETS.find(p => p.id === u)?.hard || d.custom.find(c => c.id === u)?.hard ? (d.q.picks.length < 3 ? 2 : 1) : 4;
+  const units = [...d.q.picks].sort((a, b) => weight(b) - weight(a)), n = Object.fromEntries(units.map(u => [u, 0]));
+  let left = d.q.days;
+  units.forEach(u => { if (left > 0) { n[u]++; left--; } });
+  while (left > 0) { const best = units.filter(u => n[u] < cap(u)).sort((a, b) => weight(b) / (n[b] + 1) - weight(a) / (n[a] + 1))[0]; if (!best) break; n[best]++; left--; }
+  d.mix = { lower: Math.ceil((n.lift || 0) / 2), upper: Math.floor((n.lift || 0) / 2), run: 0, mtb: 0 };
+  units.forEach(u => { if (u !== 'lift') d.mix[u] = n[u]; });
+  d.q.over = units.filter(u => !n[u]); d.days = d.q.days;
+  d.runCap = Math.min(180, d.q.max || 90); d.rideCap = Math.min(330, d.q.max || 120);
+  d.runLong = Math.min(d.runCap, d.q.run || { new: 20, some: 30, regular: 45 }[d.level]); d.rideLong = Math.min(d.rideCap, d.q.ride || { new: 30, some: 45, regular: 75 }[d.level]);
+  d.source = CFG.source;
+}
+function quizFinish() {
+  const d = state.wiz.d;
+  d.name = d.name.trim(); d.done = true; d.watch = d.watch || 'none';
+  // joining late in the week starts the plan on Monday, so nobody opens with a "missed" week
+  d.start = CFG.done && CFG.start ? CFG.start : (new Date().getDay() + 6) % 7 >= 3 ? addDays(mondayOf(todayIso), 7) : mondayOf(todayIso);
+  delete d.q; store.removeItem('quiz'); store.setItem('mins', d.mins);
+  $('#app').innerHTML = '<div class="loading"><span class="spinner"></span>Building your plan...</div>';
+  saveCfg(d, { reload: true });
+}
+
+const bigPick = (path, cur, opts) => `<div class="wz-pick wz-big">${Object.entries(opts).map(([v, [l, s]]) => `<button class="${cur === v ? 'on' : ''}" aria-pressed="${cur === v}" onclick="wizPick('${path}','${v}')"><b>${l}</b><span>${s}</span></button>`).join('')}</div>`;
+const pills = (path, cur, opts) => `<div class="wz-chips">${opts.map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" aria-pressed="${cur === v}" onclick="wizPick('${path}',${v})">${l}</button>`).join('')}</div>`;
+const qh = (a, b, lead = '') => `<h1 class="t-head">${a} <span>${b}</span></h1>${lead ? `<p class="wz-lead">${lead}</p>` : ''}`;
+
+function renderQuiz() {
+  const w = state.wiz;
+  store.setItem('quiz', JSON.stringify({ step: w.step, d: w.d, race: w.race }));   // a refresh never loses an answer
+  const steps = quizSteps(w.d), [id, , view] = steps[w.step], qs = steps.length - 1, last = id === 'done';
+  return `<div class="wz">
+    <div class="qz-top"><span>${last ? 'Your plan is ready' : `Question ${w.step + 1} of ${w.d.goal ? qs : 'about 8'}`}</span><div class="prog-bar"><i style="width:${Math.max(5, w.step / qs * 100)}%;background:var(--accent)"></i></div></div>
+    ${view(w.d, w.race)}
+    ${w.err ? `<div class="m-warn" role="alert">${w.err}</div>` : ''}
+    <div class="wz-nav">${w.step ? '<button class="wz-btn" onclick="quizGo(-1)">Back</button>' : '<button class="wz-btn" onclick="closeWiz()">Cancel</button>'}
+      ${last ? '<button class="b-save" onclick="quizFinish()">Start training</button>' : '<button class="b-save" onclick="quizGo(1)">Next</button>'}</div>
+  </div>`;
+}
+function qGoal(d) { return qh('What do you want', 'most right now?') + bigPick('goal', d.goal, GOALS); }
+function qRace(d, race) {
+  if (!race) return qh('Your', 'race.') + d.races.map(r => `<div class="card m-card"><div class="card-title">${shortDate(r.date)}, ${r.date.slice(0, 4)}</div><div class="m-sess-title" style="margin-top:6px">${esc(r.name)}</div><div class="g-s">${Object.entries(r.legs).map(([k, m]) => `${esc(wizName(d, k))} ${hm(m)}`).join(' · ')}</div>
+    <div class="rp-btns"><button onclick="raceEdit('${r.id}')">Edit</button><button onclick="raceDrop('${r.id}');quizGo(0)">Remove</button></div></div>`).join('') + '<p class="g-s" style="margin-top:12px">You can add more races later.</p>';
+  return qh('Which', 'race?', 'Pick the closest one, or describe your own.') + `<div class="card m-card">
+    <div class="wz-chips">${RACE_IDEAS.map(([n], i) => `<button onclick="quizRaceIdea(${i})">${n}</button>`).join('')}</div>
+    <label class="wz-l" for="rc-n">Name</label><input class="wz-in" id="rc-n" maxlength="50" value="${esc(race.name)}" oninput="state.wiz.race.name=this.value">
+    <label class="wz-l" for="rc-d">Date</label><input class="wz-in" id="rc-d" type="date" min="${todayIso}" value="${race.date}" onchange="state.wiz.race.date=this.value;document.querySelector('[role=alert]')?.remove()">
+    <div class="wz-l">Sports in it</div><div class="wz-chips">${wizSports(d).map(([id, l]) => `<button class="${id in race.legs ? 'on' : ''}" aria-pressed="${id in race.legs}" onclick="raceLeg('${id}')">${esc(l)}</button>`).join('')}</div>
+    ${Object.keys(race.legs).length ? '<div class="wz-l">Your best guess at each time</div>' : ''}
+    ${Object.keys(race.legs).map(id => `<label class="wz-leg">${esc(wizName(d, id))}<div class="wz-num"><input type="number" inputmode="numeric" value="${race.legs[id]}" oninput="state.wiz.race.legs['${id}']=Math.max(0,parseInt(this.value,10)||0)"><span>min</span></div></label>`).join('')}
+    </div><button class="wz-link" onclick="quizNoRace()">I don’t have a race picked yet</button>`;
+}
+function qSports(d) {
+  const opts = [['lift', 'Lifting'], ['run', 'Running'], ['mtb', 'Cycling / MTB'], ...PRESETS.map(p => [p.id, p.label]), ...d.custom.map(c => [c.id, c.label])];
+  return qh('What do you', 'like to do?', 'Pick everything you want in your week.') + `<div class="card m-card"><div class="wz-chips">${opts.map(([id, l]) => `<button class="${d.q.picks.includes(id) ? 'on' : ''}" aria-pressed="${d.q.picks.includes(id)}" onclick="quizPick('${id}')">${esc(l)}</button>`).join('')}</div>
+    <div class="g-unlock"><input id="wiz-custom" maxlength="30" placeholder="Something else" aria-label="Another activity" onkeydown="if(event.key==='Enter')quizCustom()"><button onclick="quizCustom()">Add</button></div></div>`;
+}
+function qTime(d) {
+  return qh('How much time', 'do you really have?', 'Think of a normal week, not a perfect one.') + `<div class="card m-card">
+    <div class="wz-l">Days a week you can train</div>${pills('q.days', d.q.days, [2, 3, 4, 5, 6].map(n => [n, String(n)]))}
+    <div class="wz-l">On a normal day</div>${pills('mins', d.mins, [[20, '20 min'], [40, '40 min'], [60, '60 min'], [90, '90+ min']])}
+    <div class="wz-l">On your freest day</div>${pills('q.max', d.q.max || 90, [[45, '45 min'], [60, '1 hour'], [90, '1½ hours'], [120, '2 hours'], [180, '3 hours'], [300, '4+ hours']])}</div>`;
+}
+function qLevel(d) {
+  const row = (l, k, opts) => `<div class="wz-l">${l}</div>${pills('q.' + k, d.q[k] || 0, opts)}`;
+  const any = d.q.picks.includes('run') || d.q.picks.includes('mtb');
+  return qh('How has training', 'been lately?') + bigPick('level', d.level, LEVELS_Q) + (any ? `<div class="card m-card">
+    ${d.q.picks.includes('run') ? row('Longest run in the last month', 'run', [[0, 'Not sure'], [15, 'Under 20 min'], [30, '30 min'], [45, '45 min'], [60, '1 hour'], [90, '1½+ hours']]) : ''}
+    ${d.q.picks.includes('mtb') ? row('Longest ride in the last month', 'ride', [[0, 'Not sure'], [30, 'Under 45 min'], [60, '1 hour'], [90, '1½ hours'], [120, '2 hours'], [180, '3+ hours']]) : ''}</div>` : '');
+}
+function qEquip(d) { return qh('What can you', 'lift with?') + bigPick('equip', d.equip, { gym: ['Full gym', 'Barbell, rack, cables'], db: ['Dumbbells', 'And a bench'], bw: ['Bodyweight', 'Bands or a pull-up bar help'] }); }
+function qBody(d) {
+  return qh('Anything to', 'work around?', 'Skip this if nothing applies.') + `<div class="card m-card">
+    <div class="wz-chips">${Object.entries(LIMITS).map(([k, l]) => `<button class="${d.limits.includes(k) ? 'on' : ''}" aria-pressed="${d.limits.includes(k)}" onclick="wizLimit('${k}')">${l}</button>`).join('')}</div>
+    <label class="wz-l" for="wz-notes">Anything else?</label><textarea class="wz-in" id="wz-notes" rows="2" maxlength="300" placeholder="e.g. tight left Achilles" oninput="wizSet('notes',this.value)">${esc(d.notes)}</textarea>
+    <label class="wz-check"><input type="checkbox" ${d.sweat ? 'checked' : ''} onchange="wizSet('sweat',this.checked)"> I sweat a lot or cramp on long sessions</label>
+    <label class="wz-check"><input type="checkbox" ${d.caution ? 'checked' : ''} onchange="wizSet('caution',this.checked);render()"> I have a heart condition, get chest pain or dizziness when I exercise, am pregnant, or was told to limit exercise</label>
+    ${d.caution ? '<div class="m-warn" role="status">Please check with a doctor before you start. Your plan will leave out hard runs and rides and keep the lifting light, but it can’t judge what is safe for you.</div>' : ''}</div>`;
+}
+const ageNote = () => { const h = state.wiz.d.hr; return h.age >= 16 && h.age <= 100 ? `Easy days will stay under about <b>${hrModel(h).cap} bpm</b>. ` : ''; };
+function qYou(d) {
+  return qh('A little', 'about you.') + `<div class="card m-card">
+    <label class="wz-l" for="wz-name">First name or nickname</label><input class="wz-in" id="wz-name" maxlength="30" autocomplete="given-name" value="${esc(d.name)}" oninput="wizSet('name',this.value)">
+    <label class="wz-l" for="wz-age">Age</label><div class="wz-num"><input id="wz-age" type="number" inputmode="numeric" value="${d.hr.age || ''}" oninput="wizNum('hr.age',this);$('#age-note').innerHTML=ageNote();document.querySelector('[role=alert]')?.remove()"><span>years</span></div>
+    <div class="g-s" style="margin-top:8px"><span id="age-note">${ageNote()}</span>Know your threshold heart rate? Add it later in Settings.</div>
+    <div class="wz-l">Units</div>${choice('units', d.units, [['mi', 'Miles, lb'], ['km', 'Km, kg']])}</div>`;
+}
+const WATCH_TIP = {
+  strava: 'Strava doesn’t let other apps read your workouts. If a watch recorded them, connect the watch itself to Intervals.icu. Otherwise, tick sessions off by hand.',
+  none: 'No problem. Tick sessions off with one tap and the plan keeps up.',
+  apple: 'Apple Watch reaches Intervals.icu through a small helper app, such as HealthFit. You can also tick sessions off by hand.',
+};
+function qWatch(d) {
+  return qh('What do you', 'record with?') + `<div class="card m-card"><div class="wz-chips">${Object.entries(WATCHES).map(([k, l]) => `<button class="${d.watch === k ? 'on' : ''}" aria-pressed="${d.watch === k}" onclick="wizPick('watch','${k}')">${l}</button>`).join('')}</div>
+    <div class="g-s" style="margin-top:10px">${WATCH_TIP[d.watch] || 'You don’t need to connect anything to start. You can add your watch later for sleep, recovery and automatic check-offs.'}</div></div>`;
+}
+function qDone(d) {
+  const main = d.races.filter(r => r.date >= todayIso)[0], wk = main ? Math.max(0, weeksBetween(mondayOf(todayIso), mondayOf(main.date))) : 0;
+  const on = Object.entries(d.mix).filter(([, v]) => v), col = k => ({ lower: '#E2572B', upper: '#FB923C', run: '#3B82F6', mtb: '#8B5CF6' })[k] || PRESETS.find(p => p.id === k)?.color || CUSTOM_COLORS[0];
+  // say so when the race asks for more than the time left can safely build
+  const short = main ? ['run', 'mtb'].filter(k => main.legs[k]).map(k => { const cap = k === 'run' ? d.runCap : d.rideCap, base = k === 'run' ? d.runLong : d.rideLong, got = Math.min(cap, raceTarget(k, main.legs[k]), Math.max(base, ramp(k, base, Math.max(0, Math.round((wk - 2) * 0.7))))); return got < raceTarget(k, main.legs[k]) * 0.7 ? `${k === 'run' ? 'runs' : 'rides'} of about ${hm(r5(got))}` : ''; }).filter(Boolean) : [];
+  const total = Object.values(d.mix).reduce((a, b) => a + b, 0);
+  const why = [
+    main ? `${esc(main.name)} is ${wk < 1 ? 'this week' : `${wk} week${wk > 1 ? 's' : ''} away`}, so its sports come first and the plan eases off before it.` : d.goal === 'strong' ? 'Lifting gets the most days, with enough cardio to recover well.' : d.goal === 'steady' ? 'Every sport you like gets a turn, and a short day still counts.' : 'Endurance leads, with lifting to keep you durable.',
+    d.caution ? 'No hard runs or rides, and light lifting throughout.' : d.level === 'new' ? 'The first six weeks stay easy. Fitness comes back faster than joints do.' : d.level === 'some' ? 'Hard sessions start in week four, once you have a rhythm.' : 'Hard sessions start in week three, and only on good days.',
+    d.limits.length ? `Lifts are swapped to be kinder to your ${d.limits.map(l => LIMITS[l].toLowerCase()).join(' and ')}.` : '',
+    d.q.over.length ? `${d.q.over.map(k => esc(k === 'lift' ? 'Lifting' : wizName(d, k))).join(' and ')} didn’t fit in ${d.q.days} days. Do ${d.q.over.length > 1 ? 'them' : 'it'} anyway and it counts as a bonus.` : '',
+    total < d.q.days ? `That uses ${total} of your ${d.q.days} days. Keep the rest for walks, chores and recovery.` : '',
+  ].filter(Boolean);
+  return qh(`${esc(d.name.trim())}, here’s`, 'your week.') + `<div class="card m-card">${on.map(([k, v]) => `<div class="qz-mix"><i style="background:${col(k)}"></i><span>${esc(wizName(d, k))}</span><b>${v === 1 ? 'once' : v === 2 ? 'twice' : v + ' times'}</b></div>`).join('')}</div>
+    ${short.length ? `<div class="m-warn">${esc(main.name)} is a stretch from here. In the time left you can safely build to ${short.join(' and ')}, which is short of what it usually takes. A shorter distance, a later date or a run-walk plan would be kinder.</div>` : ''}
+    <div class="card m-card"><div class="card-title">Why it looks like this</div><ul class="m-why" style="margin-top:10px">${why.map(x => `<li class="neutral">${x}</li>`).join('')}</ul></div>
+    <p class="g-s" style="margin-top:12px">You can change anything later. This is training guidance, not medical advice. Stop and see a professional for chest pain, dizziness, or pain that spreads or gets worse. <a href="privacy.html" target="_blank" rel="noopener">Privacy</a></p>`;
+}
+
+// ════════════════════════════════════════════════════════════════════
+//  CONNECTING A WATCH — optional. The hosted app signs in through
+//  Intervals.icu (OAuth with PKCE, no secret, no server). Personal copies
+//  of this page use the owner's own API key instead.
+// ════════════════════════════════════════════════════════════════════
+const HOSTED = {
+  at: 'claytonsawyer.github.io/training-dashboard',   // the shared app's address
+  clientId: '',                                        // from intervals.icu once the app is approved; empty = "coming soon"
+  feedback: 'https://github.com/claytonsawyer/training-dashboard/issues',
+};
+const APP_URL = location.origin + location.pathname.replace(/index\.html$/, '');
+const isHosted = APP_URL.replace(/^https?:\/\/|\/$/g, '') === HOSTED.at;
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function startSignIn() {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48))), st = b64url(crypto.getRandomValues(new Uint8Array(16)));
+  store.setItem('oauth', JSON.stringify({ verifier, st }));
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  location.href = 'https://intervals.icu/oauth/authorize?' + new URLSearchParams({ client_id: HOSTED.clientId, redirect_uri: APP_URL, scope: 'ACTIVITY:READ,WELLNESS:WRITE', state: st, code_challenge: challenge, code_challenge_method: 'S256' });
+}
+async function finishSignIn() {   // true if this page load came back from Intervals.icu
+  const p = new URLSearchParams(location.search);
+  if (!p.has('state') || !(p.has('code') || p.has('error'))) return false;
+  let saved = null; try { saved = JSON.parse(store.getItem('oauth') || 'null'); } catch (e) {}
+  store.removeItem('oauth'); history.replaceState(null, '', APP_URL);
+  state.connect = true;
+  if (p.has('error')) { state.credErr = 'You chose not to connect. Your plan still works without it.'; return false; }
+  if (!saved || saved.st !== p.get('state')) { state.credErr = 'That sign-in expired. Try again.'; return false; }
+  try {
+    const r = await fetch('https://intervals.icu/api/oauth/token', { method: 'POST', body: new URLSearchParams({ client_id: HOSTED.clientId, code: p.get('code'), code_verifier: saved.verifier }) });
+    const t = await r.json();
+    if (!r.ok || !t.access_token) throw new Error('token');
+    const got = String(t.scope || '');
+    if (got && !(/ACTIVITY/.test(got) && /WELLNESS/.test(got))) { state.credErr = 'It needs both activities and wellness to work. Connect again and leave both ticked.'; return false; }
+    state.token = t.access_token; state.athleteId = String(t.athlete?.id || '0');
+    store.setItem('iv_token', state.token); store.setItem('iv_athlete_id', state.athleteId);
+    state.connect = false; return true;
+  } catch (e) { state.credErr = 'Couldn’t finish signing in. Try again in a minute.'; return false; }
+}
+async function clearCredentials() {
+  if (!confirm('Disconnect Intervals.icu from this device? Your plan and setup stay here.')) return;
+  if (state.token) fetch('https://intervals.icu/api/v1/disconnect-app', { method: 'DELETE', headers: ivAuth() }).catch(() => {});
+  ['iv_athlete_id', 'iv_api_key', 'iv_token'].forEach(k => store.removeItem(k));
+  setTimeout(() => location.reload(), 400);
+}
+async function eraseAll() {
+  if (!confirm('Erase your setup, plan and log from this device? This can’t be undone.')) return;
+  if (hasCreds() && cfgRead) {   // also take the setup copy back out of the athlete's Intervals.icu account
+    try { await fetch(`https://intervals.icu/api/v1/athlete/${state.athleteId}/wellness/${CFG_DATE}`, { method: 'PUT', headers: { ...ivAuth(), 'Content-Type': 'application/json' }, body: JSON.stringify({ id: CFG_DATE, comments: cfgOther.join('\n') }) }); } catch (e) {}
+    if (state.token) { try { await fetch('https://intervals.icu/api/v1/disconnect-app', { method: 'DELETE', headers: ivAuth() }); } catch (e) {} }
+  }
+  store.keys().forEach(k => store.removeItem(k));
+  location.reload();
+}
+function connectCard() {
+  if (DEMO || hasCreds() || store.getItem('hide_connect') || (isHosted && !HOSTED.clientId)) return '';
+  return `<div class="card m-card"><div class="m-row"><div class="card-title">Add your watch</div>${pill('Optional')}</div>
+    <div class="g-s" style="margin:8px 0 12px">Sessions tick themselves off, and the plan adjusts to your sleep and recovery.</div>
+    <button class="wz-btn" onclick="state.connect=true;render();window.scrollTo(0,0)">Connect</button><button class="wz-link" style="padding-bottom:0" onclick="store.setItem('hide_connect','1');render()">Not now</button></div>`;
+}
+const connectBack = () => `<button class="wz-link" onclick="state.connect=false;state.credErr='';render()">Back</button>`;
+const connectErr = () => state.credErr ? `<div class="m-warn" role="alert" style="margin-top:10px">${esc(state.credErr)}</div>` : '';
+function renderHostedConnect() {
+  if (!HOSTED.clientId) return `<div class="wz"><h1 class="t-head">Watch sync is <span>coming soon.</span></h1><p class="wz-lead">Your plan works now. Tick sessions off by hand, and add your watch once this opens.</p>${connectBack()}</div>`;
+  return `<div class="wz"><h1 class="t-head">Connect <span>your watch.</span></h1>
+    <div class="card m-card"><div class="card-title">1. Link your watch to Intervals.icu</div><p class="g-s" style="margin:10px 0">It’s free. Make an account, open its Settings and connect your watch. Turn on activities and wellness data.</p>
+      ${WATCH_TIP[CFG.watch] && CFG.watch !== 'none' ? `<p class="g-s" style="margin:0 0 10px">${WATCH_TIP[CFG.watch]}</p>` : ''}
+      <a class="wz-btn" target="_blank" rel="noopener" href="https://intervals.icu/settings">Open Intervals.icu</a></div>
+    <div class="card m-card"><div class="card-title">2. Let this app read it</div><p class="g-s" style="margin:10px 0">You’ll see a screen asking for permission. It reads workouts, sleep and recovery, and saves your plan notes. It can’t see your password.</p>
+      <button class="b-save" onclick="startSignIn()">Connect Intervals.icu</button>${connectErr()}</div>
+    <p class="g-s" style="text-align:center"><a href="privacy.html">What happens to my data</a></p>${connectBack()}</div>`;
+}
+
 function renderSetup() {
   const src = CFG.source;
   return `<div class="wz"><h1 class="t-head">Now connect <span>your data.</span></h1>
@@ -3238,12 +3521,12 @@ function renderSetup() {
       ${state.credErr ? `<div class="m-warn" role="alert" style="margin-top:10px">${esc(state.credErr)}</div>` : ''}
       <div class="g-s" style="margin-top:10px">Stored on this device only. Treat the key like a password: it can change your Intervals.icu data.</div></div>
     ${src === 'garmin' ? '<div class="card m-card"><div class="card-title">2. Garmin</div><p class="g-s" style="margin:10px 0 0">Next screen. You’ll need the passphrase you saved in your repo’s secrets. The setup guide in your repo’s README covers it.</p></div>' : ''}
-    ${CFG.done ? '<button class="wz-link" onclick="openWiz(0)">Change my setup</button>' : '<button class="wz-link" onclick="state.connect=false;render()">Back</button>'}</div>`;
+    ${CFG.source === 'garmin' ? '<button class="wz-link" onclick="openWiz(0)">Change my setup</button>' : connectBack()}</div>`;
 }
 function saveCredentials() {
   const aid = $('#cred-id').value.trim(), key = $('#cred-key').value.trim();
   if (!aid || !key) { state.credErr = 'Fill in both boxes.'; render(); return; }
-  state.athleteId = aid; state.apiKey = key; state.credErr = ''; 
+  state.athleteId = aid; state.apiKey = key; state.credErr = ''; state.connect = false; 
   store.setItem('iv_athlete_id', state.athleteId); store.setItem('iv_api_key', key);
   $('#app').innerHTML = '<div class="loading"><span class="spinner"></span>Connecting...</div>';
   fetchData(true);
@@ -3262,7 +3545,7 @@ function fromIntervals() {
   const acts = (state.activities || []).filter(a => a.type && a.start_date_local).map(a => {
     const z = (a.icu_hr_zone_times || []).map(v => v || 0);
     return { id: a.id, type: a.type, name: a.name || '', t: a.start_date_local, dur: a.moving_time || a.elapsed_time || 0, dist: a.distance || 0,
-      hr: a.average_heartrate ? Math.round(a.average_heartrate) : null, elev: a.total_elevation_gain || 0, load: a.icu_training_load || 0,
+      hr: a.average_heartrate ? Math.round(a.average_heartrate) : null, elev: a.total_elevation_gain || 0, load: a.icu_training_load || 0, dev: a.device_name || '',
       z: z.length ? [z[0] || 0, z[1] || 0, z[2] || 0, z[3] || 0, z.slice(4).reduce((p, c) => p + c, 0)] : [] };
   });
   return { generated: new Date().toISOString(), days, acts, zones: null };
@@ -3274,7 +3557,7 @@ function demoSettings() {
   const d = new Date(); d.setDate(d.getDate() + 84);
   while (d.getDay() !== 6) d.setDate(d.getDate() + 1);
   const b = new Date(d); b.setDate(b.getDate() - 35);
-  return { ...structuredClone(CFG_DEFAULT), done: true, name: 'Sam Sample', source: 'intervals', hr: { lthr: 168, max: 188, age: 0, cap: 0 },
+  return { ...structuredClone(CFG_DEFAULT), done: true, goal: 'race', watch: 'other', name: 'Sam Sample', source: 'intervals', hr: { lthr: 168, max: 188, age: 0, cap: 0 },
     mix: { lower: 1, upper: 1, run: 2, mtb: 1, swim: 1 }, runLong: 50, runCap: 120, rideLong: 75, rideCap: 180,
     races: [{ id: 'r2', name: 'Lakeside 10K', date: isoLocal(b), main: false, legs: { run: 56 } }, { id: 'r1', name: 'River City Triathlon', date: isoLocal(d), main: true, legs: { swim: 32, mtb: 80, run: 58 } }],
     start: addDays(mondayOf(isoLocal(new Date())), -14), updated: 1 };
@@ -3297,7 +3580,7 @@ function loadDemo() {
   state.loaded = true; state.athleteId = 'demo'; useIntervals(); render();
 }
 
-if (DEMO) loadDemo(); else { loadGarmin(); fetchData(); }
+if (DEMO) loadDemo(); else finishSignIn().then(ok => { loadGarmin(); fetchData(ok); });
 </script>
 </body>
 </html>

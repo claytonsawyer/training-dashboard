@@ -1,16 +1,20 @@
 # Training dashboard
 
-One page that tells you what to train today, based on your sports, races and recovery. Free, about 10 minutes, no coding.
+A training plan built around your sports, races and schedule. Free, no account needed.
+
+### [Build my plan](https://claytonsawyer.github.io/training-dashboard/)
 
 ![Sample dashboard](preview.png)
 
-## Set it up
+## Run your own copy (optional)
+
+Host it yourself and connect your watch with your own key. About 10 minutes, no coding.
 
 1. **Make two free accounts:** [GitHub](https://github.com/signup) and [Intervals.icu](https://intervals.icu). In Intervals.icu, open **Settings** and connect your watch (not Strava). Tick **Download activities** and **Download wellness data**, then press **Download old data**.
 2. **Copy this dashboard:** click **Use this template → Create a new repository**. Name it `training`, keep it **Public**, and create it.
 3. **Turn it on:** in your copy, open **Settings → Pages**. Change **Branch** from None to **main** and **Save**. Wait two minutes.
-4. **Pick your sports and races:** open `https://YOUR-NAME.github.io/training/` and tap **Set up my dashboard**.
-5. **Connect your data:** in Intervals.icu, open **Settings → Developer Settings** and copy your athlete ID and API key into the dashboard.
+4. **Pick your sports and races:** open `https://YOUR-NAME.github.io/training/` and tap **Build my plan**.
+5. **Connect your data:** in Intervals.icu, open **Settings → Developer Settings** and copy your athlete ID and API key. In the dashboard, tap **Add your watch** and paste them in.
 
 On your phone, open the same page, choose **Add to Home Screen** and connect Intervals.icu again. Your setup follows you.
 

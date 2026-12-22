@@ -1,0 +1,5 @@
+__pycache__/
+node_modules/
+garmin.enc.json
+.DS_Store
+package*.json
